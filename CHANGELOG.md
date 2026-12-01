@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.1 — 2026-12-01
+
+### Fixed
+
+- **The handoff note no longer pushes the answer off the screen.** The agent used to reply with the note, up to 80 lines under the answer you came for, so you had to scroll back to read it. It now saves the note with the Write tool, which shows as a short preview, and the request above it is shorter. junban approves that one write, to that one file, so no permission prompt appears.
+
 ## 0.12.0 — 2026-11-18
 
 ### Added

@@ -1062,18 +1062,29 @@ mk_tr 150000
 out=$(hs)
 has "a long one is asked for a note"  "$out" '"decision": "block"'
 has "…with the size"                  "$out" "150,000 tokens"
-has "…to reply between markers"      "$out" "<handoff>"
+has "…to write it with the Write tool" "$out" "Write tool"
+hasnt "…not to reply with it, which pushes the answer off the screen" "$out" "<handoff>"
 eq  "…only once"                      "$(hs)" ""
 tmux set -w -t "$ph" @junban_handoff_asked "x 0"
 eq  "claude -p is never asked"        "$(CLAUDE_CODE_ENTRYPOINT=sdk-cli hs)" ""
 tmux set -w -t "$ph" @junban_handoff_asked "sess1234abcd 150000"
 mk_tr 220000
 has "…again after it grows a lot"     "$(hs)" '"decision": "block"'
-eq  "the asked-for turn is let through" "$(hs ',"stop_hook_active":true,"last_assistant_message":"Done.\n<handoff>\n## Goal\nship it\n</handoff>\nok"')" ""
+want=$(get "$ph" @junban_handoff_asked | cut -d' ' -f3-)
+has "…to a file of its own"           "$want" "/junban/handoff/"
+pw() { printf '{"session_id":"%s","tool_name":"Write","tool_input":{"file_path":"%s"}}' "$1" "$2" | TMUX_PANE=$ph python3 "$H" allow; }
+has "writing that note needs no permission prompt" "$(pw sess1234abcd "$want")" '"permissionDecision": "allow"'
+eq  "…any other file still does"      "$(pw sess1234abcd "$WORK/x.md")" ""
+eq  "…and so does another session"    "$(pw other "$want")" ""
+(umask 022; printf '## Goal\nship it\n' > "$want")
+eq  "the asked-for turn is let through" "$(hs ',"stop_hook_active":true,"last_assistant_message":"Saved."')" ""
 note=$(get "$ph" @junban_handoff)
-has "…and the note is saved"          "$note" "/junban/handoff/"
-eq  "…without the markers"            "$(cat "$note")" "$(printf '## Goal\nship it')"
+eq  "…and the note it wrote is kept"  "$note" "$want"
 eq  "…readable by you only"           "$(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode)[-3:])' "$note")" "600"
+tmux set -w -t "$ph" @junban_handoff_asked "sess1234abcd 220000 $WORK/h2.md" \; set -wu -t "$ph" @junban_handoff
+hs ',"stop_hook_active":true,"last_assistant_message":"Done.\n<handoff>\n## Goal\nship it\n</handoff>\nok"' >/dev/null
+eq  "a note given as the reply is still saved, without the markers" "$(cat "$WORK/h2.md")" "$(printf '## Goal\nship it')"
+tmux set -w -t "$ph" @junban_handoff "$note" \; set -w -t "$ph" @junban_handoff_asked "sess1234abcd 220000 $note"
 eq  "the state dir is yours only"     "$(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode)[-3:])' "$HOME/.local/state/junban/handoff")" "700"
 # reset: an idle, long window with a fresh note and an empty input box
 box() { tmux send-keys -t "$ph" "clear; printf '%s\n' '$(printf '─%.0s' $(seq 40))' '$1' '$(printf '─%.0s' $(seq 40))'" Enter; sleep 0.3; }

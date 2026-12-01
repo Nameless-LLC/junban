@@ -8,9 +8,11 @@ session knew is not. So the agent writes down what matters first, and the
 fresh session starts from that note.
 
     handoff.py stop    Stop hook (sync). Past @junban-handoff-tokens, asks the
-                       agent once to reply with a handoff note before it stops,
-                       and saves the note from that reply (no file permission
-                       needed, and you see the summary too).
+                       agent once to write a handoff note to a file before it
+                       stops. A note written as the reply pushed the answer
+                       you came for off the screen; a write shows as one line.
+    handoff.py allow   PreToolUse hook (Write). Lets that one write through
+                       without a permission prompt; nothing else.
     handoff.py start   SessionStart hook. After junban cleared a session, hands
                        the new one the note and the git state. After a /clear or
                        a new start of your own, only points at a recent note.
@@ -46,19 +48,12 @@ STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.
 NOTES = os.path.join(STATE, "handoff")
 POINTER_HOURS = 24
 
-ASK = """junban: this conversation is now {tokens:,} tokens and may be cleared while \
-idle. Before you stop, reply with a handoff note so that a fresh session can carry on \
-with nothing lost. Put it between a line <handoff> and a line </handoff>; junban saves \
-it, so do not write a file. Use the language the user writes in, under these headings:
-
-1. Goal: what the user wants, in their words, with every constraint and preference they stated
-2. State: what is done, in progress, not started; what was verified, and how
-3. Decisions: what was decided and why; what the user approved or turned down
-4. Dead ends: what was tried and failed, and why, so it is not tried again
-5. Next: the exact next step, and any question still open for the user
-6. Pointers: the files, commands, URLs and IDs the next step needs
-
-Keep it under 80 lines. Leave out what git already holds (diffs, logs)."""
+# Short: Claude Code shows this on screen, under the answer.
+ASK = """junban: this conversation is {tokens:,} tokens and may be cleared while idle. \
+Use the Write tool (no prompt needed) to save a handoff note to {path}: in the user's \
+language, under 80 lines, headed Goal (the user's words, every constraint), State (done, \
+open, verified), Decisions (why; approved or turned down), Dead ends, Next, Pointers \
+(files, commands, URLs, IDs). Skip what git holds. Then end the turn with no text."""
 
 RESUMED = """junban cleared the previous session ({sid}) after it sat idle, to keep the \
 context short; the user can reopen it with /resume. That session wrote the handoff \
@@ -142,7 +137,13 @@ def tree_key(cwd):
 
 
 def note_path(cwd, sid):
-    return os.path.join(NOTES, f"{tree_key(cwd)}-{(sid or 'session')[:8]}.md")
+    # A new name for each note: the Write tool refuses to overwrite a file it has not read.
+    return os.path.join(NOTES, f"{tree_key(cwd)}-{(sid or 'session')[:8]}-{int(time.time())}.md")
+
+
+def asked_fields(pane):
+    """@junban_handoff_asked: "session tokens path" of the last request."""
+    return (getw(pane, "@junban_handoff_asked").split(" ", 2) + ["", ""])[:3]
 
 
 def ensure_dir():
@@ -196,17 +197,21 @@ def stop():
     # ScheduleWakeup (session_crons), or work still running in the background.
     busy = bool(data.get("session_crons")) or bool(data.get("background_tasks"))
     setw(pane, "@junban_handoff_hold", "1" if busy else "")
-    path = note_path(cwd, sid)
-    asked_sid, _, asked_at = getw(pane, "@junban_handoff_asked").partition(" ")
+    asked_sid, asked_at, asked_path = asked_fields(pane)
     if data.get("stop_hook_active"):
-        # The turn we asked for: save the note it replied with (or nothing, if it declined).
+        # The turn we asked for: keep the note it wrote (or nothing, if it declined).
+        if asked_sid != sid or not asked_path:
+            return
         m = NOTE.search(last_reply(data) or "")
-        if m and asked_sid == sid and m.group(1).strip():
+        if m and m.group(1).strip() and not os.path.isfile(asked_path):
+            # An agent that answered with the note instead of writing it.
             ensure_dir()
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            fd = os.open(asked_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write(m.group(1).strip() + "\n")
-            setw(pane, "@junban_handoff", path)
+        if os.path.isfile(asked_path) and os.path.getsize(asked_path):
+            os.chmod(asked_path, 0o600)
+            setw(pane, "@junban_handoff", asked_path)
         return
     limit = num("@junban-handoff-tokens", 120000)
     if limit <= 0 or tokens < limit:
@@ -216,8 +221,28 @@ def stop():
     if asked_sid == sid and asked_at.isdigit() and tokens < int(asked_at) + limit // 2:
         return
     ensure_dir()
-    setw(pane, "@junban_handoff_asked", f"{sid} {tokens}")
-    print(json.dumps({"decision": "block", "reason": ASK.format(tokens=tokens)}))
+    path = note_path(cwd, sid)
+    setw(pane, "@junban_handoff_asked", f"{sid} {tokens} {path}")
+    print(json.dumps({"decision": "block", "reason": ASK.format(tokens=tokens, path=path)}))
+
+
+def allow():
+    """Approve the Write of the note junban asked for, to exactly that path."""
+    data = payload()
+    pane = os.environ.get("TMUX_PANE")
+    if not pane or not on() or data.get("tool_name") != "Write":
+        return
+    asked_sid, _, asked_path = asked_fields(pane)
+    target = str((data.get("tool_input") or {}).get("file_path") or "")
+    if not asked_path or not target or asked_sid != str(data.get("session_id") or ""):
+        return
+    if os.path.realpath(os.path.expanduser(target)) != os.path.realpath(asked_path):
+        return
+    if os.path.dirname(os.path.realpath(asked_path)) != os.path.realpath(NOTES):
+        return
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                             "permissionDecision": "allow",
+                                             "permissionDecisionReason": "junban handoff note"}}))
 
 
 def start():
@@ -332,7 +357,7 @@ def reset():
 
 def main():
     kind = sys.argv[1] if len(sys.argv) > 1 else ""
-    {"stop": stop, "start": start, "reset": reset}.get(kind, lambda: None)()
+    {"stop": stop, "start": start, "reset": reset, "allow": allow}.get(kind, lambda: None)()
 
 
 try:

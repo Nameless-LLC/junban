@@ -13,6 +13,8 @@
       ] }
     ],
     "PreToolUse": [
+      { "matcher": "Write",
+        "hooks": [ { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/handoff.py\" allow || true", "timeout": 5 } ] },
       { "matcher": "AskUserQuestion|ExitPlanMode",
         "hooks": [ { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/state.sh\" waiting", "timeout": 5 },
                    { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/recap.py\" ask || true", "timeout": 5 } ] }
