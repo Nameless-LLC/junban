@@ -1194,9 +1194,11 @@ for w in old fresh dev; do
   tmux send-keys -t "rl:$w" "clear; printf '%s\n%s\n%s\n' '$(printf '─%.0s' $(seq 40))' '❯ ' '$(printf '─%.0s' $(seq 40))'" Enter
 done
 tmux set -w -t rl:fresh @junban_plugin "$want"; tmux set -w -t rl:dev @junban_plugin "$WORK/junban"
+# A named session shows its name on the box's top rule.
+tmux send-keys -t rl:old "clear; printf '%s\n%s\n%s\n' '$(printf '─%.0s' $(seq 40)) my-task ─' '❯ ' '$(printf '─%.0s' $(seq 40))'" Enter
 sleep 0.4
 python3 "$S/reload.py"
-eq  "an old session is sent /reload-plugins" "$(tmux display -p -t rl:old '#{@junban_reloaded}')" "$want"
+eq  "an old session is sent /reload-plugins, its name on the box or not" "$(tmux display -p -t rl:old '#{@junban_reloaded}')" "$want"
 sleep 0.3
 has "…typed into its box"             "$(tmux capture-pane -p -t rl:old)" "/reload-plugins"
 eq  "a session already on it is left alone" "$(tmux display -p -t rl:fresh '#{@junban_reloaded}')" ""

@@ -278,7 +278,8 @@ def start():
 
 
 NOTE = re.compile(r"^<handoff>\s*$(.*?)^</handoff>\s*$", re.S | re.M)
-RULE = re.compile(r"^\s*─{20,}\s*$")
+# A named session shows its name on the top rule: "──── my-task ─".
+RULE = re.compile(r"^\s*─{20,}(?: .*? ─+)?\s*$")
 EMPTY = re.compile(r"^\s*[>❯]\s*$")
 
 

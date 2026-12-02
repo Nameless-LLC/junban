@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.3 — 2026-12-02
+
+### Fixed
+
+- **A named Claude Code session is no longer skipped.** Claude Code shows a session's name on the top border of its input box, and junban took that box for one it could not read. Those sessions never got `/reload-plugins` after an update, and were never cleared after a handoff note.
+
 ## 0.12.2 — 2026-12-02
 
 ### Fixed
