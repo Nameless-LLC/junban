@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.1 — 2026-12-02
+
+### Fixed
+
+- **Handoff requests stop in sessions that are still open, too.** A Claude Code session keeps the hooks it started with, and one you keep on screen is never reloaded for you, so it went on asking for a note in the conversation. junban now turns `@junban-handoff on` into `idle` when it loads: hooks from before 0.13 read that as off. No change to your settings file is needed.
+
 ## 0.13.0 — 2026-12-02
 
 ### Changed

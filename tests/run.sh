@@ -1054,7 +1054,8 @@ mk_tr() {  # mk_tr TOKENS — a transcript whose last main reply carries TOKENS 
 hs() { printf '{"session_id":"sess1234abcd","cwd":"%s","transcript_path":"%s"%s}' "$WORK" "$tr" "${1:-}" | TMUX_PANE=$ph python3 "$H" stop; }
 mk_tr 150000
 eq  "off by default: nothing recorded" "$(hs)$(get "$ph" @junban_handoff_session)" ""
-tmux set -g @junban-handoff on
+tmux set -g @junban-handoff on; bash "$ROOT/junban.tmux" >/dev/null 2>&1
+eq  "on becomes a value hooks from before 0.13 read as off" "$(tmux show -gqv @junban-handoff)" "idle"
 mk_tr 220000
 eq  "a long session is never asked anything" "$(hs)" ""
 eq  "…its size is on the window"      "$(get "$ph" @junban_ctx)" "220000"

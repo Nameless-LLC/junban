@@ -26,7 +26,9 @@ The copy reads the conversation from the prompt cache while that is warm (an
 hour after the last turn), which is why a session is only picked in the few
 minutes after @junban-reset-minutes. It can use no tools: a hook denies each.
 
-    @junban-handoff          off | on      (default off)
+    @junban-handoff          off | idle    (default off; junban.tmux turns on into
+                             idle, so hooks from before 0.13 in a session that
+                             is still open read it as off and stop asking)
     @junban-handoff-tokens   context size worth clearing (default 120000)
     @junban-reset-minutes    idle minutes before the clear (default 50; 0 = never)
 
@@ -107,7 +109,7 @@ def on():
     # to a script: a note in its place would break the script.
     if os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk"):
         return False
-    return opt("@junban-handoff", "off") == "on"
+    return opt("@junban-handoff", "off") in ("idle", "on")
 
 
 def payload():

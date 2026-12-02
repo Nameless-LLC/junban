@@ -21,6 +21,10 @@ if [ -f "$settings" ] && one=$(mktemp 2>/dev/null); then
   rm -f "$one"
 fi
 
+# Sessions opened before 0.13 keep hooks that ask for a handoff note in the
+# conversation while this is exactly "on": give it a value they read as off.
+[ "$(tmux show -gqv @junban-handoff)" = on ] && tmux set -g @junban-handoff idle
+
 # Every option below in one tmux call; each opt would otherwise be its own.
 opt_prefetch @junban-lang @junban-color-accent @junban-color-bg @junban-color-bg2 @junban-color-current-bg \
   @junban-color-dim @junban-color-done @junban-color-fg @junban-color-muted @junban-color-running \
