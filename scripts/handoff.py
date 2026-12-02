@@ -216,9 +216,10 @@ def stop():
     limit = num("@junban-handoff-tokens", 120000)
     if limit <= 0 or tokens < limit:
         return
-    # Once per session, and again only after it has grown by half a limit:
-    # asking every turn would turn each answer into two.
-    if asked_sid == sid and asked_at.isdigit() and tokens < int(asked_at) + limit // 2:
+    # Once per session, and again only after it has doubled. A fixed step (half
+    # a limit) came round every 10 to 15 minutes in a long session: 117 requests
+    # for 4 clears.
+    if asked_sid == sid and asked_at.isdigit() and tokens < int(asked_at) * 2:
         return
     ensure_dir()
     path = note_path(cwd, sid)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.4 — 2026-12-02
+
+### Fixed
+
+- **Far fewer handoff requests.** In a long session the request came back every 60,000 tokens, which could mean every 10 to 15 minutes. It now comes back only once the conversation has doubled since the last one (for example at 130,000, then 260,000, then 520,000). Because a clear needs a note from the last stretch of work, long sessions are also cleared less often.
+
 ## 0.12.3 — 2026-12-02
 
 ### Fixed

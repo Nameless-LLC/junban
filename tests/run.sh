@@ -1068,8 +1068,11 @@ eq  "…only once"                      "$(hs)" ""
 tmux set -w -t "$ph" @junban_handoff_asked "x 0"
 eq  "claude -p is never asked"        "$(CLAUDE_CODE_ENTRYPOINT=sdk-cli hs)" ""
 tmux set -w -t "$ph" @junban_handoff_asked "sess1234abcd 150000"
+mk_tr 290000
+eq  "…not again before it doubles"    "$(hs)" ""
+mk_tr 300000
+has "…again once it has"              "$(hs)" '"decision": "block"'
 mk_tr 220000
-has "…again after it grows a lot"     "$(hs)" '"decision": "block"'
 want=$(get "$ph" @junban_handoff_asked | cut -d' ' -f3-)
 has "…to a file of its own"           "$want" "/junban/handoff/"
 pw() { printf '{"session_id":"%s","tool_name":"Write","tool_input":{"file_path":"%s"}}' "$1" "$2" | TMUX_PANE=$ph python3 "$H" allow; }
