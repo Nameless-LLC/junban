@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.2 — 2026-12-02
+
+### Fixed
+
+- **Claude Code sessions already open move to the new version too.** A session loads its plugins when it starts and keeps that copy, so after an update a session opened days ago still ran the old hooks (for example, the old handoff request that pushed answers off the screen). When a session's agent has finished, you've seen the result, its input box is empty, and its window is off screen, junban now types `/reload-plugins` into it, once per version. Sessions opened before junban was installed get its hooks the same way. `@junban-update off` turns this off too. Needs Python 3.
+
 ## 0.12.1 — 2026-12-01
 
 ### Fixed

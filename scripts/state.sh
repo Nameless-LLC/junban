@@ -45,8 +45,13 @@ fi
 . "$(dirname "$0")/lib.sh"
 t() { tmux "$@" 2>/dev/null; }
 cur=$(t display -p -t "$pane" '#{@junban}')
-# Any hook means the agent is up: Alt+n's ◌ has done its job.
-t set -wu -t "$pane" @junban_starting
+# Any hook means the agent is up: Alt+n's ◌ has done its job. The plugin copy it
+# runs from tells reload.py whether it still runs an older junban.
+if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then
+  t set -wu -t "$pane" @junban_starting \; set -w -t "$pane" @junban_plugin "$CLAUDE_PLUGIN_ROOT"
+else
+  t set -wu -t "$pane" @junban_starting
+fi
 
 # Where the agent really works, for Alt+n's "is this tree taken" check. tmux's
 # pane_current_path reads the foreground process group's leader, and a pane

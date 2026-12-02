@@ -21,7 +21,7 @@ WORK=$(mktemp -d)
 trap 'tmux kill-server 2>/dev/null; rm -rf "$WORK"' EXIT
 unset TMUX TMUX_PANE XDG_CONFIG_HOME XDG_STATE_HOME CLAUDE_CODE_ENTRYPOINT
 export TMUX_TMPDIR="$WORK" HOME="$WORK/home" LANG=C.UTF-8
-mkdir -p "$HOME/.claude/sessions"
+mkdir -p "$HOME/.claude/sessions" "$HOME/.claude/plugins"
 cd "$WORK" || exit 1   # not inside a git repo, or every test window would share one tree
 
 pass=0; fail=0
@@ -1175,6 +1175,43 @@ eq  "…and remembers yours"            "$(cat "$HOME/.local/state/junban/usage/
 python3 "$U" uninstall >/dev/null
 has "uninstall puts yours back"       "$(cat "$HOME/.claude/settings.json")" "my-line.sh"
 rm -f "$HOME/.claude/settings.json"; tmux set -gu @junban_limits; tmux kill-session -t us
+fi
+
+if half B; then
+echo "move open sessions onto the installed plugin"
+tmux kill-server 2>/dev/null; sleep 0.2
+tmux -f /dev/null new -d -s rl -n old -x 120 -y 30
+tmux new-window -d -t rl: -n fresh; tmux new-window -d -t rl: -n dev
+want="$WORK/home/.claude/plugins/cache/junban/junban/9.9.9"; mkdir -p "$want"
+printf '{"plugins":{"junban@junban":[{"scope":"user","installPath":"%s","version":"9.9.9"}]}}' "$want" \
+  > "$HOME/.claude/plugins/installed_plugins.json"
+rm -f "$HOME/.claude/sessions/"*.json
+for w in old fresh dev; do
+  pp=$(tmux display -p -t "rl:$w" '#{pane_pid}')
+  printf '{"pid":%d,"tmux":"rl:%s.%s","sessionId":"%s"}' "$pp" "$(tmux display -p -t "rl:$w" '#{window_id}')" \
+    "$(tmux display -p -t "rl:$w" '#{pane_id}')" "$w" > "$HOME/.claude/sessions/$pp.json"
+  tmux set -w -t "rl:$w" @junban idle
+  tmux send-keys -t "rl:$w" "clear; printf '%s\n%s\n%s\n' '$(printf '─%.0s' $(seq 40))' '❯ ' '$(printf '─%.0s' $(seq 40))'" Enter
+done
+tmux set -w -t rl:fresh @junban_plugin "$want"; tmux set -w -t rl:dev @junban_plugin "$WORK/junban"
+sleep 0.4
+python3 "$S/reload.py"
+eq  "an old session is sent /reload-plugins" "$(tmux display -p -t rl:old '#{@junban_reloaded}')" "$want"
+sleep 0.3
+has "…typed into its box"             "$(tmux capture-pane -p -t rl:old)" "/reload-plugins"
+eq  "a session already on it is left alone" "$(tmux display -p -t rl:fresh '#{@junban_reloaded}')" ""
+eq  "…and so is one from another copy" "$(tmux display -p -t rl:dev '#{@junban_reloaded}')" ""
+tmux set -w -t rl:old @junban_reloaded "" \; set -w -t rl:old @junban running
+tmux set -gu @junban-reload-scan-at; python3 "$S/reload.py"
+eq  "a working agent is never typed into" "$(tmux display -p -t rl:old '#{@junban_reloaded}')" ""
+tmux set -w -t rl:old @junban idle \; set -g @junban-update off
+tmux set -gu @junban-reload-scan-at; python3 "$S/reload.py"
+eq  "@junban-update off leaves them all" "$(tmux display -p -t rl:old '#{@junban_reloaded}')" ""
+tmux set -gu @junban-update
+printf '{"cwd":"%s"}' "$WORK" | TMUX_PANE=$(tmux display -p -t rl:fresh '#{pane_id}') CLAUDE_PLUGIN_ROOT=/p/cache/x bash "$S/state.sh" idle
+eq  "a hook records the plugin copy it runs from" "$(tmux display -p -t rl:fresh '#{@junban_plugin}')" "/p/cache/x"
+rm -f "$HOME/.claude/sessions/"*.json "$HOME/.claude/plugins/installed_plugins.json"
+tmux kill-session -t rl
 fi
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"

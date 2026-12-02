@@ -52,12 +52,12 @@ Codex CLI or Gemini CLI: run `~/.tmux/plugins/junban/scripts/setup.sh codex` (or
 
 Requires tmux 3.2 or newer, bash, and git. Optional:
 
-- **Python 3**, for badge repair after Esc, window names, recaps, the "what changed" summary, idle-window marks, the orange mark on silent agents, restoring windows after a restart, the timeline, Codex/Gemini setup, and the Alt+n worktree check.
+- **Python 3**, for badge repair after Esc, window names, recaps, the "what changed" summary, idle-window marks, the orange mark on silent agents, restoring windows after a restart, the timeline, Codex/Gemini setup, the Alt+n worktree check, and moving open Claude Code sessions to a new version.
 - **fzf**, for the sorted, searchable Alt+f list. Without it, Alt+f opens tmux's own window chooser.
 
 ### Updates
 
-junban updates itself. Once a day it moves to the newest release (a version that passed CI on Linux and macOS), reloads, and updates the Claude Code plugin; new Claude Code sessions use the new hooks. It never touches a checkout with local changes or one you pinned. To update right away, use Alt+, → Update now. To follow every commit on main, or to turn updates off, use Alt+, → Updates (`@junban-update stable | main | off`). Installs older than 0.7.0 need one last manual update: `git -C ~/.tmux/plugins/junban pull && claude plugin update junban@junban`.
+junban updates itself. Once a day it moves to the newest release (a version that passed CI on Linux and macOS), reloads itself in tmux, and updates the Claude Code plugin. New Claude Code sessions use the new version right away. Sessions already open switch later. When a session's agent has finished, you've seen the result, its input box is empty, and its window is off screen, junban types `/reload-plugins` into it. junban never updates a checkout with local changes or one you pinned to a commit. To update right away, use Alt+, → Update now. To follow every commit on main, or to turn updates off, use Alt+, → Updates (`@junban-update stable | main | off`). Installs older than 0.7.0 need one last manual update: `git -C ~/.tmux/plugins/junban pull && claude plugin update junban@junban`.
 
 ### Something wrong?
 
