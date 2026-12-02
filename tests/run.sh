@@ -1053,72 +1053,82 @@ mk_tr() {  # mk_tr TOKENS — a transcript whose last main reply carries TOKENS 
     printf '{"type":"assistant","message":{"model":"<synthetic>","usage":{"input_tokens":5}}}\n'; } > "$tr"; }
 hs() { printf '{"session_id":"sess1234abcd","cwd":"%s","transcript_path":"%s"%s}' "$WORK" "$tr" "${1:-}" | TMUX_PANE=$ph python3 "$H" stop; }
 mk_tr 150000
-eq  "off by default: no ask"          "$(hs)" ""
+eq  "off by default: nothing recorded" "$(hs)$(get "$ph" @junban_handoff_session)" ""
 tmux set -g @junban-handoff on
-mk_tr 50000
-eq  "a short session is left alone"   "$(hs)" ""
-eq  "…but its size is on the window"  "$(get "$ph" @junban_ctx)" "50000"
-mk_tr 150000
-out=$(hs)
-has "a long one is asked for a note"  "$out" '"decision": "block"'
-has "…with the size"                  "$out" "150,000 tokens"
-has "…to write it with the Write tool" "$out" "Write tool"
-hasnt "…not to reply with it, which pushes the answer off the screen" "$out" "<handoff>"
-eq  "…only once"                      "$(hs)" ""
-tmux set -w -t "$ph" @junban_handoff_asked "x 0"
-eq  "claude -p is never asked"        "$(CLAUDE_CODE_ENTRYPOINT=sdk-cli hs)" ""
-tmux set -w -t "$ph" @junban_handoff_asked "sess1234abcd 150000"
-mk_tr 290000
-eq  "…not again before it doubles"    "$(hs)" ""
-mk_tr 300000
-has "…again once it has"              "$(hs)" '"decision": "block"'
 mk_tr 220000
-want=$(get "$ph" @junban_handoff_asked | cut -d' ' -f3-)
-has "…to a file of its own"           "$want" "/junban/handoff/"
-pw() { printf '{"session_id":"%s","tool_name":"Write","tool_input":{"file_path":"%s"}}' "$1" "$2" | TMUX_PANE=$ph python3 "$H" allow; }
-has "writing that note needs no permission prompt" "$(pw sess1234abcd "$want")" '"permissionDecision": "allow"'
-eq  "…any other file still does"      "$(pw sess1234abcd "$WORK/x.md")" ""
-eq  "…and so does another session"    "$(pw other "$want")" ""
-(umask 022; printf '## Goal\nship it\n' > "$want")
-eq  "the asked-for turn is let through" "$(hs ',"stop_hook_active":true,"last_assistant_message":"Saved."')" ""
-note=$(get "$ph" @junban_handoff)
-eq  "…and the note it wrote is kept"  "$note" "$want"
-eq  "…readable by you only"           "$(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode)[-3:])' "$note")" "600"
-tmux set -w -t "$ph" @junban_handoff_asked "sess1234abcd 220000 $WORK/h2.md" \; set -wu -t "$ph" @junban_handoff
-hs ',"stop_hook_active":true,"last_assistant_message":"Done.\n<handoff>\n## Goal\nship it\n</handoff>\nok"' >/dev/null
-eq  "a note given as the reply is still saved, without the markers" "$(cat "$WORK/h2.md")" "$(printf '## Goal\nship it')"
-tmux set -w -t "$ph" @junban_handoff "$note" \; set -w -t "$ph" @junban_handoff_asked "sess1234abcd 220000 $note"
-eq  "the state dir is yours only"     "$(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode)[-3:])' "$HOME/.local/state/junban/handoff")" "700"
-# reset: an idle, long window with a fresh note and an empty input box
+eq  "a long session is never asked anything" "$(hs)" ""
+eq  "…its size is on the window"      "$(get "$ph" @junban_ctx)" "220000"
+eq  "…and which session it is"        "$(get "$ph" @junban_handoff_session)" "sess1234abcd $tr"
+tmux set -wu -t "$ph" @junban_ctx
+CLAUDE_CODE_ENTRYPOINT=sdk-cli hs
+eq  "claude -p records nothing"       "$(get "$ph" @junban_ctx)" ""
+# A stand-in for claude: keeps its arguments and answers what $WORK/answer holds.
+mkdir -p "$WORK/fake"
+cat > "$WORK/fake/claude" <<'FAKE'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "$WORK/args"; echo "pane=${TMUX_PANE:-none}" >> "$WORK/args"
+echo run >> "$WORK/runs"
+[ -f "$WORK/during" ] && bash "$WORK/during"
+cat "$WORK/answer"
+FAKE
+chmod +x "$WORK/fake/claude"; export WORK; : > "$WORK/runs"
+runs() { grep -c . "$WORK/runs"; }
+good='{"type":"result","is_error":false,"result":"<handoff>\n## Goal\nship it\n</handoff>"}'
+printf '%s' "$good" > "$WORK/answer"
 box() { tmux send-keys -t "$ph" "clear; printf '%s\n' '$(printf '─%.0s' $(seq 40))' '$1' '$(printf '─%.0s' $(seq 40))'" Enter; sleep 0.3; }
-old=$(( $(date +%s) - 7200 ))
-tmux set -w -t "$ph" @junban idle \; set -w -t "$ph" @junban_ts "$old" \; set -w -t "$ph" @junban_act "$old"
-python3 -c 'import os,sys; os.utime(sys.argv[1], (int(sys.argv[2]),) * 2)' "$note" "$old"
-box '❯ '
-hs ',"stop_hook_active":true,"session_crons":[{"id":"c1"}]' >/dev/null
-tmux set -gu @junban-handoff-scan-at; python3 "$H" reset
-eq  "a /loop due to wake it stops the clear" "$(get "$ph" @junban_handoff_pending)" ""
-hs ',"stop_hook_active":true,"background_tasks":[{"id":"b1"}]' >/dev/null
-tmux set -gu @junban-handoff-scan-at; python3 "$H" reset
-eq  "…so does work running in the background" "$(get "$ph" @junban_handoff_pending)" ""
-hs ',"stop_hook_active":true,"session_crons":[],"background_tasks":[]' >/dev/null
-box '❯ half a draft'
-tmux set -gu @junban-handoff-scan-at; python3 "$H" reset
-eq  "a draft in the box stops the clear" "$(get "$ph" @junban_handoff_pending)" ""
+quiet() {  # quiet MINUTES — the agent has sat idle that long
+  local o=$(( $(date +%s) - $1 * 60 ))
+  tmux set -w -t "$ph" @junban idle \; set -w -t "$ph" @junban_ts "$o" \; set -w -t "$ph" @junban_act "$o"
+}
+nt() { PATH="$WORK/fake:$PATH" TMUX_PANE='' python3 "$H" note "$ph"; }
+pend() { get "$ph" @junban_handoff_pending; }
+scan() { tmux set -gu @junban-handoff-scan-at; PATH="$WORK/fake:$PATH" python3 "$H" reset; sleep 1.5; }
+hs; box '❯ '
+quiet 30; scan
+eq  "idle half an hour: not yet"      "$(runs)" "0"
+quiet 120; scan
+eq  "idle past the prompt cache: too late, it would pay to read it all" "$(runs)" "0"
+quiet 52
+hs ',"session_crons":[{"id":"c1"}]'; nt
+eq  "a /loop due to wake it stops the clear" "$(runs)" "0"
+hs ',"background_tasks":[{"id":"b1"}]'; nt
+eq  "…so does work running in the background" "$(runs)" "0"
+hs; box '❯ half a draft'; nt
+eq  "a draft in the box stops the clear" "$(runs)" "0"
+box '❯ '; tmux set -w -t "$ph" @junban "done"; nt
+eq  "an unread ✓ is never cleared"    "$(runs)" "0"
+mk_tr 50000; hs; quiet 52; nt
+eq  "a short session is left alone"   "$(runs)" "0"
+mk_tr 220000; hs; quiet 52; printf '{"is_error":false,"result":"no note here"}' > "$WORK/answer"; nt
+eq  "no note, no clear"               "$(runs) $(pend)" "1 "
+nt
+eq  "…and no second try for the same stretch" "$(runs)" "1"
+printf '%s' "$good" > "$WORK/answer"
+echo "tmux set -w -t '$ph' @junban running" > "$WORK/during"; quiet 53; nt; rm -f "$WORK/during"
+eq  "you came back while it was written: no clear" "$(runs) $(pend)" "2 "
+quiet 54; box '❯ '
 tmux send-keys -t "$ph" "clear; printf '%s\\n\\033[39m❯ \\033[2mTry a test\\033[0m\\n%s\\n' '$(printf '─%.0s' $(seq 40))' '$(printf '─%.0s' $(seq 40))'" Enter; sleep 0.3
-tmux set -gu @junban-handoff-scan-at; python3 "$H" reset
-has "an empty box gets cleared"       "$(get "$ph" @junban_handoff_pending)" "$note"
-has "…and it is logged"               "$(cat "$HOME/.local/state/junban/resets.tsv")" "220000"
+scan
+note=$(pend | cut -f1)
+has "an idle one is cleared, with a note" "$note" "/junban/handoff/"
+has "…typed into its box"             "$(tmux capture-pane -p -t "$ph")" "/clear"
+eq  "…the note without its markers"   "$(cat "$note")" "$(printf '## Goal\nship it')"
+eq  "…readable by you only"           "$(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode)[-3:])' "$note")" "600"
+eq  "the notes dir is yours only"     "$(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode)[-3:])' "$HOME/.local/state/junban/handoff")" "700"
+a=$(cat "$WORK/args")
+has "a copy of the session writes it" "$a" "--fork-session"
+has "…leaving no session behind"      "$a" "--no-session-persistence"
+has "…with every tool denied"         "$a" "PreToolUse"
+has "…on the session's own model"     "$(tr '\n' ' ' < "$WORK/args")" "--model m "
+has "…apart from its window"          "$a" "pane=none"
+has "the clear is logged"             "$(cat "$HOME/.local/state/junban/resets.tsv")" "220000"
 eq  "…and the window forgets the size" "$(get "$ph" @junban_ctx)" ""
 st_out=$(printf '{"source":"clear","cwd":"%s"}' "$WORK" | TMUX_PANE=$ph python3 "$H" start)
 has "the new session gets the note"   "$st_out" "ship it"
 has "…and how to go back"             "$st_out" "/resume"
-eq  "…once"                           "$(get "$ph" @junban_handoff_pending)" ""
+eq  "…once"                           "$(pend)" ""
 has "a fresh start only gets a pointer" "$(printf '{"source":"startup","cwd":"%s"}' "$WORK" | TMUX_PANE=$ph python3 "$H" start)" "Read it only if"
 hasnt "…not the note itself"          "$(printf '{"source":"startup","cwd":"%s"}' "$WORK" | TMUX_PANE=$ph python3 "$H" start)" "ship it"
-tmux set -w -t "$ph" @junban "done" \; set -w -t "$ph" @junban_ctx 220000 \; set -w -t "$ph" @junban_handoff "$note"
-tmux set -gu @junban-handoff-scan-at; python3 "$H" reset
-eq  "an unread ✓ is never cleared"    "$(get "$ph" @junban_handoff_pending)" ""
 eq  "a bad payload exits quietly"     "$(echo 'not json' | TMUX_PANE=$ph python3 "$H" stop; echo $?)" "0"
 tmux set -gu @junban-handoff; tmux kill-session -t ho
 fi

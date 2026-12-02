@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.0 — 2026-12-02
+
+### Changed
+
+- **The handoff note no longer appears in the conversation.** With `@junban-handoff on`, junban no longer asks the agent for a note at the end of a turn. When a long session has sat idle and is about to be cleared, a throwaway copy of it (`claude -p --resume … --fork-session --no-session-persistence`) writes the note in the background. The copy can use no tools, leaves no session behind, and uses some of your Claude plan. junban types `/clear` only if the note was saved and the session is still idle, off screen, and has an empty input box.
+- **`@junban-reset-minutes` now defaults to 50 (was 60),** so the copy can read the conversation from the one-hour prompt cache. A session is picked only in the 8 minutes after that; one that has sat longer is left as it is until you use it again. Sessions are handled one at a time.
+- The write permission junban approved for the note (0.12.1) is gone; nothing needs it now.
+
 ## 0.12.4 — 2026-12-02
 
 ### Fixed
