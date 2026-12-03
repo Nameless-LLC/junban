@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.2 — 2026-12-03
+
+### Fixed
+
+- **Alt+a takes you to an agent in a git worktree again, from VS Code.** When no VS Code window showed the agent's session, junban opened the session's folder in VS Code. For an agent in a worktree (`claude --worktree`, or Alt+n beside another agent), that new window started its own empty session named after the worktree, so you landed on a shell and the agent stayed out of sight. junban now switches the terminal you are in to the agent instead.
+
 ## 0.13.1 — 2026-12-02
 
 ### Fixed

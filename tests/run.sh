@@ -659,6 +659,14 @@ if [ -r /proc/self/environ ] && command -v script >/dev/null 2>&1; then
   rm -f "$WORK/raised"; go "$ta" bare:1
   eq  "no window for it → open its folder"  "$(cat "$WORK/raised" 2>/dev/null)" "ipcA $(tmux display -p -t =bare: '#{session_path}')"
   eq  "…and this terminal stays put"        "$(sess_of "$ta")" "vsa"
+  # An agent in a git worktree: its folder would open a window with an empty session.
+  git init -q "$WORK/repo" && git -C "$WORK/repo" commit -q --allow-empty -m i &&
+    git -C "$WORK/repo" worktree add -q "$WORK/repo/wt" 2>/dev/null
+  tmux new -d -s wtagent -c "$WORK/repo/wt"
+  rm -f "$WORK/raised"; go "$ta" wtagent:1
+  eq  "no window for an agent in a worktree → switch, not a new window" "$(sess_of "$ta")" "wtagent"
+  hasnt "…without calling code"             "$(ls "$WORK")" "raised"
+  tmux switch-client -c "$ta" -t =vsa; tmux kill-session -t =wtagent
   # A sibling folder is spelled as this window spells its own (symlinked parent).
   mkdir -p "$WORK/real/me" "$WORK/real/sib"; ln -s "$WORK/real" "$WORK/lp"
   tmux new -d -s me -c "$WORK/real/me"; tmux new -d -s sib -c "$WORK/real/sib"

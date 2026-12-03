@@ -168,6 +168,11 @@ go_to() {
         here=$(client_env "$cpid" PWD)
         p=$(cd "$here/.." 2>/dev/null && pwd -P)
         case "$folder" in "$p"/*) [ -d "${here%/*}/${folder#"$p"/}" ] && folder="${here%/*}/${folder#"$p"/}" ;; esac
+        # An agent in a git worktree (claude --worktree, Alt+n): a VS Code window
+        # opened there starts its own empty session, and you land on a shell, not
+        # on the agent. Switch in place instead.
+        p=$(git -C "$folder" rev-parse --show-toplevel 2>/dev/null)
+        [ -n "$p" ] && [ -f "$p/.git" ] && folder=""
       fi
       if [ -n "$ipc" ] && [ -x "$cli/code" ] && [ -n "$folder" ]; then
         tmux select-window -t "$target"
