@@ -660,7 +660,7 @@ if [ -r /proc/self/environ ] && command -v script >/dev/null 2>&1; then
   eq  "no window for it → open its folder"  "$(cat "$WORK/raised" 2>/dev/null)" "ipcA $(tmux display -p -t =bare: '#{session_path}')"
   eq  "…and this terminal stays put"        "$(sess_of "$ta")" "vsa"
   # An agent in a git worktree: its folder would open a window with an empty session.
-  git init -q "$WORK/repo" && git -C "$WORK/repo" commit -q --allow-empty -m i &&
+  git init -q "$WORK/repo" && git -C "$WORK/repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m i &&
     git -C "$WORK/repo" worktree add -q "$WORK/repo/wt" 2>/dev/null
   tmux new -d -s wtagent -c "$WORK/repo/wt"
   rm -f "$WORK/raised"; go "$ta" wtagent:1
