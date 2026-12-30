@@ -778,6 +778,7 @@ has "…a way out"                  "$menu" "Close (q / Esc)"
 # shellcheck disable=SC2088  # the menu shows ~ on purpose
 has "…and where it saves"           "$menu" "~/.config/junban/settings.conf"
 sub=$(JUNBAN_DRY_RUN=1 bash "$S/settings.sh" menu @junban-agent-cmd)
+has "Remote Control is on offer"    "$sub" "claude --remote-control"
 has "bypass is on offer"            "$sub" "claude --dangerously-skip-permissions"
 has "…and asks first"               "$(grep -F 'dangerously-skip' <<<"$sub" | grep -c confirm-before)" "2"
 has "current choice is ticked"      "$sub" "✓ claude"

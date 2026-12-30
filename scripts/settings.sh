@@ -111,7 +111,7 @@ menu() {
 agent_menu() {
   local cur c items=() k=1 cmd
   cur=$(opt @junban-agent-cmd claude)
-  for c in "claude" "claude --allow-dangerously-skip-permissions" "claude --dangerously-skip-permissions" "codex" "gemini"; do
+  for c in "claude" "claude --remote-control" "claude --allow-dangerously-skip-permissions" "claude --dangerously-skip-permissions" "codex" "gemini"; do
     cmd="run -b \"$me set @junban-agent-cmd '$c'\""
     case "$c" in *dangerously*)
       cmd="confirm-before -p \"$(esc "$SET_BYPASS_ASK")\" \"run -b \\\"$me set @junban-agent-cmd '$c'\\\"\"" ;;
