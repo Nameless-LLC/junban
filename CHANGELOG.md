@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.3 — 2026-12-30
+
+### Fixed
+
+- **After junban clears an idle session, you can see what it was doing.** The handoff note went only to the new session, so all you saw was `/clear`. The new session now also shows you a short message: that junban cleared it, the first line of the note (usually the goal), and `/resume <session id>` to reopen the old conversation.
+- **The cleared session is easy to find in `/resume`.** junban names it after its window and the time of the clear (for example `Wise Support · 12/29 14:34`), the same way `/rename` does. A session you named yourself keeps your name.
+
 ## 0.13.2 — 2026-12-03
 
 ### Fixed

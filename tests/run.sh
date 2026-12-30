@@ -1054,7 +1054,7 @@ if half B; then
 echo "hand off long sessions"
 H="$S/handoff.py"
 tmux new -d -s ho -n long -x 160 -y 40; ph=$(tmux display -p -t ho:long "#{pane_id}")
-tr="$WORK/t.jsonl"
+tr="$WORK/sess1234abcd.jsonl"
 mk_tr() {  # mk_tr TOKENS — a transcript whose last main reply carries TOKENS in total
   { printf '{"type":"assistant","message":{"model":"m","usage":{"input_tokens":1,"cache_read_input_tokens":%d,"cache_creation_input_tokens":0,"output_tokens":9}}}\n' "$(( $1 - 10 ))"
     printf '{"type":"assistant","isSidechain":true,"message":{"model":"m","usage":{"input_tokens":999999}}}\n'
@@ -1135,6 +1135,10 @@ eq  "…and the window forgets the size" "$(get "$ph" @junban_ctx)" ""
 st_out=$(printf '{"source":"clear","cwd":"%s"}' "$WORK" | TMUX_PANE=$ph python3 "$H" start)
 has "the new session gets the note"   "$st_out" "ship it"
 has "…and how to go back"             "$st_out" "/resume"
+has "you see what it was doing"       "$(printf '%s' "$st_out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["systemMessage"])')" "→ ship it"
+has "…and which session to reopen"    "$(printf '%s' "$st_out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["systemMessage"])')" "/resume sess1234abcd"
+for _ in 1 2 3 4 5 6 7 8 9 10; do grep -q customTitle "$tr" && break; sleep 0.5; done
+has "the old session gets a name in /resume" "$(tail -1 "$tr")" '"customTitle":"long · '
 eq  "…once"                           "$(pend)" ""
 has "a fresh start only gets a pointer" "$(printf '{"source":"startup","cwd":"%s"}' "$WORK" | TMUX_PANE=$ph python3 "$H" start)" "Read it only if"
 hasnt "…not the note itself"          "$(printf '{"source":"startup","cwd":"%s"}' "$WORK" | TMUX_PANE=$ph python3 "$H" start)" "ship it"

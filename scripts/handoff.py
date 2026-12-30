@@ -17,9 +17,11 @@ session starts from that note.
                        copy of the session (claude -p --fork-session) writes the
                        note, so nothing shows in the conversation. Only with a
                        note saved, and the session still as idle as before, it
-                       types /clear. The old session stays in /resume.
+                       types /clear. The old session stays in /resume, named
+                       after its window and the time (unless you named it).
     handoff.py start   SessionStart hook. After junban cleared a session, hands
-                       the new one the note and the git state. After a /clear or
+                       the new one the note and the git state, and shows you
+                       the note's first line and how to reopen the old one. After a /clear or
                        a new start of your own, only points at a recent note.
 
 The copy reads the conversation from the prompt cache while that is warm (an
@@ -210,6 +212,65 @@ def stop():
     setw(pane, "@junban_handoff_hold", "1" if busy else "")
 
 
+def words():
+    """The T_HANDOFF_* strings for the user's language."""
+    lang = opt("@junban-lang", "") or (os.environ.get("LC_ALL") or os.environ.get("LANG") or "")[:2]
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    w = {}
+    for name in ("en", lang):
+        try:
+            for line in open(os.path.join(here, "i18n", f"{name}.sh"), encoding="utf-8"):
+                for part in line.strip().split("; "):
+                    m = re.match(r'(T_HANDOFF_\w+)="(.*)"$', part)
+                    if m:
+                        w[m.group(1)] = m.group(2).replace('\\"', '"')
+        except OSError:
+            continue
+    return w
+
+
+def gist(note, width=70):
+    """The first line of the note that says something (its goal, as a rule):
+    headings such as "1. Goal" or "## 目的" are skipped, "1. Goal: x" gives x."""
+    for line in note.splitlines():
+        t = line.strip()
+        heading = re.match(r"(?:#+|\d+[.)])\s*", t)
+        t = re.sub(r"^(?:#+|\d+[.)]|[-*•])\s*", "", t).strip()
+        if heading:
+            m = re.search(r"[:：](.*)", t)
+            t = m.group(1).strip().strip("*").strip() if m else ""
+        if t:
+            return t if len(t) <= width else t[:width - 1] + "…"
+    return ""
+
+
+def shown_line(note, title, sid):
+    """What you see on screen after junban cleared the window: what the session
+    was doing, and how to get it back."""
+    w = words()
+    head = w.get("T_HANDOFF_CLEARED", "junban cleared this idle session to keep it short.")
+    what = gist(note)
+    back = w.get("T_HANDOFF_BACK", "To go back: /resume %s").replace("%s", sid or "")
+    if title:
+        back += " " + w.get("T_HANDOFF_NAMED", "(listed as \"%s\")").replace("%s", title)
+    return "\n".join(x for x in (head, ("→ " + what) if what else "", back) if x)
+
+
+def name_session(log, title):
+    """Give the old session a name in /resume, the way /rename does, unless it
+    already has one of yours."""
+    try:
+        with open(log, encoding="utf-8", errors="replace") as fh:
+            if '"type":"custom-title"' in fh.read().replace(" ", ""):
+                return
+        with open(log, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"type": "custom-title", "customTitle": title,
+                                 "sessionId": os.path.basename(log)[:-6]},
+                                ensure_ascii=False, separators=(",", ":")) + "\n")
+    except OSError:
+        pass
+
+
 def start():
     data = payload()
     pane = os.environ.get("TMUX_PANE")
@@ -217,12 +278,12 @@ def start():
         return
     source = data.get("source") or ""
     cwd = data.get("cwd") or os.getcwd()
-    text = ""
+    text = shown = ""
     pending = getw(pane, "@junban_handoff_pending")
     if pending:
         setw(pane, "@junban_handoff_pending", "")
     if source == "clear" and pending:
-        note_file, _, old_sid = pending.partition("\t")
+        note_file, old_sid, title = (pending.split("\t") + ["", ""])[:3]
         try:
             with open(note_file, encoding="utf-8", errors="replace") as fh:
                 note = fh.read().strip()
@@ -230,6 +291,7 @@ def start():
             note = ""
         if note:
             text = RESUMED.format(sid=old_sid or "?", note=note, git=git_state(cwd))
+            shown = shown_line(note, title, old_sid)
     elif source in ("startup", "clear"):
         notes = [p for p in glob.glob(os.path.join(NOTES, tree_key(cwd) + "-*.md"))
                  if time.time() - os.path.getmtime(p) < POINTER_HOURS * 3600]
@@ -238,8 +300,11 @@ def start():
             when = time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(p)))
             text = POINTER.format(when=when, path=p)
     if text:
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
-                                                 "additionalContext": text}}))
+        out = {"hookSpecificOutput": {"hookEventName": "SessionStart",
+                                      "additionalContext": text}}
+        if shown:
+            out["systemMessage"] = shown
+        print(json.dumps(out, ensure_ascii=False))
 
 
 NOTE = re.compile(r"^<handoff>\s*$(.*?)^</handoff>\s*$", re.S | re.M)
@@ -361,7 +426,9 @@ def note(pane):
         # You may have come back while the note was being written.
         again = ready(pane)
         if path and on() and again and (again[0], again[3]) == (sid, quiet):
-            setw(pane, "@junban_handoff_pending", f"{path}\t{sid}")
+            win = tmux("display", "-p", "-t", pane, "#{window_name}").replace("\t", " ").strip()
+            title = " · ".join(x for x in (win, time.strftime("%m/%d %H:%M")) if x)
+            setw(pane, "@junban_handoff_pending", f"{path}\t{sid}\t{title}")
             for o in ("@junban_ctx", "@junban_handoff_session"):
                 setw(pane, o, "")
             tmux("send-keys", "-t", pane, "-l", "/clear")
@@ -370,6 +437,9 @@ def note(pane):
             name = tmux("display", "-p", "-t", pane, "#{session_name}:#{window_name}").replace("\t", " ")
             with open(os.path.join(STATE, "resets.tsv"), "a", encoding="utf-8") as fh:
                 fh.write(f"{int(time.time())}\t{name}\t{ctx}\t{path}\n")
+            if log.endswith(".jsonl") and os.path.basename(log)[:-6] == sid:
+                time.sleep(2)  # let Claude Code close the old transcript first
+                name_session(log, title)
         # Once per idle stretch, whether it worked or not.
         setw(pane, "@junban_handoff_tried", f"{sid} {quiet}")
 
