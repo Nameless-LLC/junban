@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.5 — 2026-12-30
+
+### Added
+
+- **Alt+, → Alt+n starts now offers `claude --remote-control`.** Pick it and each Claude Code session junban opens or restores can also be followed and steered from claude.ai or the Claude app. The default is still plain `claude`. Remote Control needs a claude.ai login; it does not work with an API key. If you already turned it on for all sessions in Claude Code's `/config`, you do not need this.
+
 ## 0.13.4 — 2026-12-30
 
 ### Changed
