@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.4 — 2026-12-30
+
+### Changed
+
+- **The message after a clear says what comes next.** The note now opens with two short lines written for you: `Doing:` (what the session was working on) and `Next:` (what happens next, and whether it waits on you). The message shows both. Notes written before this version fall back to the first line and the "Next" section.
+
+### Fixed
+
+- **A clear that never ran no longer brings back its note later.** If the `/clear` junban typed did not run, your own `/clear` hours later could hand the new session that old note. junban now uses the note only within five minutes of typing the clear.
+
 ## 0.13.3 — 2026-12-30
 
 ### Fixed

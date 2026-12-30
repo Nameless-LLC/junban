@@ -55,6 +55,7 @@ STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.
 NOTES = os.path.join(STATE, "handoff")
 POINTER_HOURS = 24
 MINUTES = 50  # before the one-hour prompt cache expires
+STALE = 300   # seconds a typed /clear has to start the new session
 GRACE = 8     # minutes after @junban-reset-minutes in which a session is picked
 DENY = json.dumps({"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
     {"type": "command", "command": "echo 'junban: no tools in this run' >&2; exit 2"}]}]}})
@@ -62,7 +63,13 @@ DENY = json.dumps({"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
 ASK = """This is a copy of the conversation, made to write a handoff note; the user does \
 not see it. Use no tools and do no work. Reply with the note alone, between a line <handoff> \
 and a line </handoff>, so that a fresh session can carry on with nothing lost. Use the \
-language the user writes in, under these headings:
+language the user writes in. The note opens with two lines the user sees on screen when \
+they come back, each under 60 characters and keeping these English labels:
+
+Doing: what this session was working on, as the user would put it
+Next: what happens next, and whether it waits on the user or on someone else
+
+Then these headings:
 
 1. Goal: what the user wants, in their words, with every constraint and preference they stated
 2. State: what is done, in progress, not started; what was verified, and how
@@ -244,16 +251,38 @@ def gist(note, width=70):
     return ""
 
 
+def labeled(note, label, width=70):
+    m = re.search(r"^\W*%s\W*[:：]\s*(.+)$" % label, note, re.M | re.I)
+    t = m.group(1).strip().strip("*").strip() if m else ""
+    return t if len(t) <= width else t[:width - 1] + "…"
+
+
+def section(note, number):
+    """The first line under heading NUMBER ("5. Next", "## 5 次の手順"), for
+    notes written before the Doing/Next lines."""
+    lines = note.splitlines()
+    for i, line in enumerate(lines):
+        if re.match(r"^\W*%d[.)]?\s" % number, line.strip()):
+            return gist("\n".join([line.split(":", 1)[1] if ":" in line else ""] + lines[i + 1:i + 4]))
+    return ""
+
+
 def shown_line(note, title, sid):
     """What you see on screen after junban cleared the window: what the session
     was doing, and how to get it back."""
     w = words()
     head = w.get("T_HANDOFF_CLEARED", "junban cleared this idle session to keep it short.")
-    what = gist(note)
+    what = labeled(note, "Doing") or gist(note)
+    nxt = labeled(note, "Next") or section(note, 5)
     back = w.get("T_HANDOFF_BACK", "To go back: /resume %s").replace("%s", sid or "")
     if title:
         back += " " + w.get("T_HANDOFF_NAMED", "(listed as \"%s\")").replace("%s", title)
-    return "\n".join(x for x in (head, ("→ " + what) if what else "", back) if x)
+    rows = [head]
+    if what:
+        rows.append("→ " + what)
+    if nxt:
+        rows.append(w.get("T_HANDOFF_NEXT", "Next: %s").replace("%s", nxt))
+    return "\n".join(rows + [back])
 
 
 def name_session(log, title):
@@ -283,7 +312,11 @@ def start():
     if pending:
         setw(pane, "@junban_handoff_pending", "")
     if source == "clear" and pending:
-        note_file, old_sid, title = (pending.split("\t") + ["", ""])[:3]
+        note_file, old_sid, title, at = (pending.split("\t") + ["", "", ""])[:4]
+        # Only the /clear junban typed a moment ago: if that one never ran, a
+        # /clear of your own hours later must not bring back an old note.
+        if not at.isdigit() or time.time() - int(at) > STALE:
+            note_file = ""
         try:
             with open(note_file, encoding="utf-8", errors="replace") as fh:
                 note = fh.read().strip()
@@ -428,7 +461,7 @@ def note(pane):
         if path and on() and again and (again[0], again[3]) == (sid, quiet):
             win = tmux("display", "-p", "-t", pane, "#{window_name}").replace("\t", " ").strip()
             title = " · ".join(x for x in (win, time.strftime("%m/%d %H:%M")) if x)
-            setw(pane, "@junban_handoff_pending", f"{path}\t{sid}\t{title}")
+            setw(pane, "@junban_handoff_pending", f"{path}\t{sid}\t{title}\t{int(time.time())}")
             for o in ("@junban_ctx", "@junban_handoff_session"):
                 setw(pane, o, "")
             tmux("send-keys", "-t", pane, "-l", "/clear")

@@ -1082,7 +1082,7 @@ cat "$WORK/answer"
 FAKE
 chmod +x "$WORK/fake/claude"; export WORK; : > "$WORK/runs"
 runs() { grep -c . "$WORK/runs"; }
-good='{"type":"result","is_error":false,"result":"<handoff>\n## Goal\nship it\n</handoff>"}'
+good='{"type":"result","is_error":false,"result":"<handoff>\nDoing: ship it\nNext: wait for review\n## Goal\nship it\n</handoff>"}'
 printf '%s' "$good" > "$WORK/answer"
 box() { tmux send-keys -t "$ph" "clear; printf '%s\n' '$(printf '─%.0s' $(seq 40))' '$1' '$(printf '─%.0s' $(seq 40))'" Enter; sleep 0.3; }
 quiet() {  # quiet MINUTES — the agent has sat idle that long
@@ -1121,7 +1121,7 @@ scan
 note=$(pend | cut -f1)
 has "an idle one is cleared, with a note" "$note" "/junban/handoff/"
 has "…typed into its box"             "$(tmux capture-pane -p -t "$ph")" "/clear"
-eq  "…the note without its markers"   "$(cat "$note")" "$(printf '## Goal\nship it')"
+eq  "…the note without its markers"   "$(cat "$note")" "$(printf 'Doing: ship it\nNext: wait for review\n## Goal\nship it')"
 eq  "…readable by you only"           "$(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode)[-3:])' "$note")" "600"
 eq  "the notes dir is yours only"     "$(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode)[-3:])' "$HOME/.local/state/junban/handoff")" "700"
 a=$(cat "$WORK/args")
@@ -1136,10 +1136,14 @@ st_out=$(printf '{"source":"clear","cwd":"%s"}' "$WORK" | TMUX_PANE=$ph python3 
 has "the new session gets the note"   "$st_out" "ship it"
 has "…and how to go back"             "$st_out" "/resume"
 has "you see what it was doing"       "$(printf '%s' "$st_out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["systemMessage"])')" "→ ship it"
+has "…and what comes next"            "$(printf '%s' "$st_out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["systemMessage"])')" "wait for review"
+has "the note is asked for the two lines" "$(cat "$WORK/args")" "Next: what happens next"
 has "…and which session to reopen"    "$(printf '%s' "$st_out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["systemMessage"])')" "/resume sess1234abcd"
 for _ in 1 2 3 4 5 6 7 8 9 10; do grep -q customTitle "$tr" && break; sleep 0.5; done
 has "the old session gets a name in /resume" "$(tail -1 "$tr")" '"customTitle":"long · '
 eq  "…once"                           "$(pend)" ""
+tmux set -w -t "$ph" @junban_handoff_pending "$note	old	t	$(( $(date +%s) - 3600 ))"
+hasnt "a /clear that never ran does not bring the note back later" "$(printf '{"source":"clear","cwd":"%s"}' "$WORK" | TMUX_PANE=$ph python3 "$H" start)" "ship it"
 has "a fresh start only gets a pointer" "$(printf '{"source":"startup","cwd":"%s"}' "$WORK" | TMUX_PANE=$ph python3 "$H" start)" "Read it only if"
 hasnt "…not the note itself"          "$(printf '{"source":"startup","cwd":"%s"}' "$WORK" | TMUX_PANE=$ph python3 "$H" start)" "ship it"
 eq  "a bad payload exits quietly"     "$(echo 'not json' | TMUX_PANE=$ph python3 "$H" stop; echo $?)" "0"
